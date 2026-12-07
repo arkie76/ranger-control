@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#11161c">
+<title>Ranger Control</title>
+<style>
+  :root {
+    --bg: #11161c; --panel: #1b232c; --line: #2a3541; --text: #e8eef4; --dim: #8b9aab;
+    --green: #2fbf71; --amber: #f2a93b; --red: #e5484d; --blue: #3b82f6; --violet: #8b5cf6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: grid; gap: 10px; }
+  button { font: inherit; color: inherit; border: 0; border-radius: 14px; cursor: pointer;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  button:disabled { opacity: .35; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+
+  header { display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  #connect { background: var(--blue); padding: 10px 16px; font-weight: 600; }
+  #connect.on { background: #2a3541; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); display: inline-block; }
+  .dot.ok { background: var(--green); } .dot.stale { background: var(--amber); }
+
+  #status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #modeBox { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 14px; border-radius: 14px; background: #24303c; }
+  #mode { font-size: 28px; font-weight: 800; letter-spacing: .5px; }
+  #fence { font-size: 15px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: #2a3541; }
+  #fence.f0 { background: var(--green); color: #062b17; }
+  #fence.f1 { background: var(--amber); color: #3a2500; }
+  #fence.f2 { background: var(--red); color: #fff; }
+  .stat { background: #161d25; border-radius: 12px; padding: 8px 10px; }
+  .stat small { color: var(--dim); display: block; font-size: 12px; }
+  .stat b { font-size: 20px; font-variant-numeric: tabular-nums; }
+
+  #modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #modes button { padding: 18px 0; font-size: 20px; font-weight: 800; }
+  #bAuto { background: var(--green); color: #062b17; }
+  #bRtl { background: var(--violet); }
+  #bHold { background: var(--red); }
+
+  #pad { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 74px); gap: 8px; }
+  #pad button { background: #2a3541; font-size: 30px; }
+  #pad button.active { background: var(--blue); }
+  #pad .stop { background: #3a2a2e; font-size: 16px; font-weight: 700; }
+  .hint { color: var(--dim); font-size: 12px; text-align: center; margin: 2px 0 0; }
+
+  #tools { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  #tools button { background: #24303c; padding: 12px 0; font-size: 14px; }
+
+  canvas { width: 100%; height: auto; display: block; background: #161d25; border-radius: 12px; }
+  #log { height: 120px; overflow: auto; font: 12px/1.35 ui-monospace, Menlo, monospace; color: var(--dim);
+    white-space: pre-wrap; margin: 0; }
+  details summary { color: var(--dim); font-size: 13px; cursor: pointer; }
+  #nobt { display: none; background: #3a2a2e; border-color: var(--red); }
+  a { color: #8fb8ff; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span id="linkDot" class="dot"></span>
+    <h1 id="devName">Ranger Control</h1>
+    <button id="connect">Connect</button>
+  </header>
+
+  <div id="nobt" class="panel">
+    This browser has no Bluetooth access. On iPhone, open this page in the free
+    <b>Bluefy</b> app. On Android or a computer, use Chrome or Edge.
+  </div>
+
+  <section id="status" class="panel">
+    <div id="modeBox"><span id="mode">—</span><span id="fence">FENCE ?</span></div>
+    <div class="stat"><small>Position x, y (m)</small><b id="pos">—</b></div>
+    <div class="stat"><small>Heading</small><b id="hdg">—</b></div>
+    <div class="stat"><small>Distance to edge</small><b id="edge">—</b></div>
+    <div class="stat"><small>Sonar</small><b id="sonar">—</b></div>
+  </section>
+
+  <section id="modes">
+    <button id="bAuto" data-cmd="g">AUTO</button>
+    <button id="bRtl" data-cmd="r">RTL</button>
+    <button id="bHold" data-cmd="h">HOLD</button>
+  </section>
+
+  <section class="panel">
+    <div id="pad">
+      <span></span><button data-drive="w" aria-label="Forward">▲</button><span></span>
+      <button data-drive="a" aria-label="Turn left">◀</button>
+      <button class="stop" data-cmd="x">STOP</button>
+      <button data-drive="d" aria-label="Turn right">▶</button>
+      <span></span><button data-drive="s" aria-label="Back">▼</button><span></span>
+    </div>
+    <p class="hint">Hold an arrow to drive. Let go and it stops.</p>
+  </section>
+
+  <section class="panel">
+    <canvas id="map" width="600" height="420"></canvas>
+    <p class="hint">Default 2.0 × 1.5 m fence from the sketch. The dot is where the Ranger thinks it is.</p>
+  </section>
+
+  <section id="tools">
+    <button data-cmd="z">Reset origin</button>
+    <button data-cmd="c">Raw values</button>
+    <button id="clearTrail">Clear trail</button>
+  </section>
+
+  <details class="panel">
+    <summary>Messages from the Ranger</summary>
+    <pre id="log"></pre>
+  </details>
+</main>
+
+<script>
+"use strict";
+// ---- Bluetooth ----
+// Makeblock's BLE module is a serial bridge. Different module versions expose the
+// UART on service FFE1 (write FFE3, notify FFE2) or the HM-10 style FFE0 (FFE1 both).
+// We ask for all of them and pick whatever characteristic can write / notify.
+const uuid16 = n => "0000" + n + "-0000-1000-8000-00805f9b34fb";
+const SERVICES = ["ffe1", "ffe0", "ffe5", "fff0"].map(uuid16);
+const PREFER_WRITE = [uuid16("ffe3"), uuid16("ffe1"), uuid16("ffe9")];
+const PREFER_NOTIFY = [uuid16("ffe2"), uuid16("ffe1"), uuid16("ffe4")];
+
+let device = null, txChar = null, rxChar = null, lastRx = 0, rxBuf = "";
+const $ = id => document.getElementById(id);
+
+function log(msg) {
+  const el = $("log");
+  el.textContent += msg + "\n";
+  if (el.textContent.length > 8000) el.textContent = el.textContent.slice(-6000);
+  el.scrollTop = el.scrollHeight;
+}
+
+async function connect() {
+  if (device && device.gatt.connected) { device.gatt.disconnect(); return; }
+  try {
+    let opts = { filters: [{ namePrefix: "Makeblock" }, { services: [SERVICES[0]] }, { services: [SERVICES[1]] }],
+                 optionalServices: SERVICES };
+    if (location.hash === "#all") opts = { acceptAllDevices: true, optionalServices: SERVICES };
+    device = await navigator.bluetooth.requestDevice(opts);
+    device.addEventListener("gattserverdisconnected", onDisconnect);
+    $("devName").textContent = device.name || "Ranger";
+    log("Connecting to " + (device.name || device.id) + " ...");
+    const server = await device.gatt.connect();
+    await findChars(server);
+    if (!txChar) throw new Error("No writable characteristic found on this device.");
+    if (rxChar) {
+      rxChar.addEventListener("characteristicvaluechanged", onRx);
+      await rxChar.startNotifications();
+    } else log("No notify characteristic found, so there will be no live status.");
+    $("connect").textContent = "Disconnect";
+    $("connect").classList.add("on");
+    log("Connected. Send a command, or wait for telemetry.");
+  } catch (e) {
+    log("Connect failed: " + e.message);
+    if (device && device.gatt.connected) device.gatt.disconnect();
+  }
+}
+
+async function findChars(server) {
+  txChar = rxChar = null;
+  const all = [];
+  for (const s of SERVICES) {
+    try {
+      const svc = await server.getPrimaryService(s);
+      for (const c of await svc.getCharacteristics()) {
+        all.push(c);
+        log("  found " + c.uuid.slice(4, 8) + (c.properties.write || c.properties.writeWithoutResponse ? " write" : "") +
+            (c.properties.notify ? " notify" : ""));
+      }
+    } catch (e) { /* service not on this module */ }
+  }
+  const pick = (prefer, ok) => prefer.map(u => all.find(c => c.uuid === u && ok(c))).find(Boolean) || all.find(ok) || null;
+  txChar = pick(PREFER_WRITE, c => c.properties.write || c.properties.writeWithoutResponse);
+  rxChar = pick(PREFER_NOTIFY, c => c.properties.notify);
+}
+
+function onDisconnect() {
+  txChar = rxChar = null;
+  $("connect").textContent = "Connect";
+  $("connect").classList.remove("on");
+  log("Disconnected.");
+}
+
+let sendChain = Promise.resolve();
+function send(cmd) {
+  if (!txChar) { log("Not connected."); return; }
+  const data = new TextEncoder().encode(cmd);
+  // Queue writes: BLE allows only one GATT operation at a time.
+  sendChain = sendChain.then(() =>
+    (txChar.properties.writeWithoutResponse && txChar.writeValueWithoutResponse
+      ? txChar.writeValueWithoutResponse(data) : txChar.writeValue(data))
+  ).catch(e => log("Send failed: " + e.message));
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+
+// ---- Telemetry ----
+const FENCE_TXT = ["INSIDE", "NEAR EDGE", "BREACH"];
+function onRx(ev) {
+  lastRx = Date.now();
+  rxBuf += new TextDecoder().decode(ev.target.value);
+  let i;
+  while ((i = rxBuf.indexOf("\n")) >= 0) {
+    const line = rxBuf.slice(0, i).replace(/\r$/, "");
+    rxBuf = rxBuf.slice(i + 1);
+    if (line) handleLine(line);
+  }
+  if (rxBuf.length > 500) rxBuf = "";
+}
+
+function handleLine(line) {
+  const f = line.split(",");
+  if (f.length === 8 && /^\d+$/.test(f[0])) {
+    const [, mode, x, y, hdg, fence, edge, sonar] = f;
+    $("mode").textContent = mode;
+    const fe = $("fence");
+    fe.className = "f" + fence;
+    fe.textContent = FENCE_TXT[+fence] || "FENCE ?";
+    $("pos").textContent = (+x).toFixed(2) + ", " + (+y).toFixed(2);
+    $("hdg").textContent = (+hdg).toFixed(0) + "°";
+    $("edge").textContent = (+edge).toFixed(2) + " m";
+    $("sonar").textContent = (+sonar >= 400 ? "clear" : (+sonar).toFixed(0) + " cm");
+    pose = { x: +x, y: +y, h: +hdg };
+    trail.push([pose.x, pose.y]);
+    if (trail.length > 600) trail.shift();
+    drawMap();
+  } else {
+    log(line);
+  }
+}
+
+setInterval(() => {
+  const d = $("linkDot");
+  const age = Date.now() - lastRx;
+  d.className = "dot" + (!txChar ? "" : age < 1500 ? " ok" : " stale");
+}, 500);
+
+// ---- Map ----
+const FENCE = [[-0.30, -0.75], [1.70, -0.75], [1.70, 0.75], [-0.30, 0.75]];
+const MARGIN = 0.25;
+let pose = null, trail = [];
+function drawMap() {
+  const cv = $("map"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  const xs = FENCE.map(p => p[0]), ys = FENCE.map(p => p[1]);
+  const pad = 0.35;
+  const minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad;
+  const minY = Math.min(...ys) - pad, maxY = Math.max(...ys) + pad;
+  const s = Math.min(W / (maxX - minX), H / (maxY - minY));
+  const ox = (W - s * (maxX - minX)) / 2, oy = (H - s * (maxY - minY)) / 2;
+  // Robot frame: +x forward drawn to the right, +y (left) drawn up.
+  const P = (x, y) => [ox + (x - minX) * s, H - oy - (y - minY) * s];
+  g.clearRect(0, 0, W, H);
+  const poly = (pts, stroke, dash) => {
+    g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); });
+    g.closePath(); g.setLineDash(dash || []); g.strokeStyle = stroke; g.lineWidth = 3; g.stroke(); g.setLineDash([]);
+  };
+  poly(FENCE, "#e5484d");
+  poly(FENCE.map(([x, y]) => [x + (x < 0.7 ? MARGIN : -MARGIN), y + (y < 0 ? MARGIN : -MARGIN)]), "#f2a93b", [8, 8]);
+  const o = P(0, 0);
+  g.fillStyle = "#8b9aab"; g.fillRect(o[0] - 3, o[1] - 3, 6, 6);
+  if (trail.length > 1) {
+    g.beginPath(); trail.forEach((p, i) => { const q = P(p[0], p[1]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); });
+    g.strokeStyle = "rgba(59,130,246,.55)"; g.lineWidth = 2; g.stroke();
+  }
+  if (pose) {
+    const q = P(pose.x, pose.y), a = -pose.h * Math.PI / 180;
+    g.save(); g.translate(q[0], q[1]); g.rotate(a);
+    g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -10); g.lineTo(-10, 10); g.closePath();
+    g.fillStyle = "#e8eef4"; g.fill(); g.restore();
+  }
+}
+drawMap();
+
+// ---- Buttons ----
+document.querySelectorAll("[data-cmd]").forEach(b =>
+  b.addEventListener("click", () => send(b.dataset.cmd)));
+
+// Hold-to-drive: send the move on press, and 'x' (stop) on release.
+let driving = null;
+function stopDrive() {
+  if (!driving) return;
+  driving.classList.remove("active");
+  driving = null;
+  send("x");
+}
+document.querySelectorAll("[data-drive]").forEach(b => {
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    if (driving) stopDrive();
+    driving = b; b.classList.add("active");
+    try { b.setPointerCapture(e.pointerId); } catch (_) {}
+    send(b.dataset.drive);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => b.addEventListener(t, stopDrive));
+  b.addEventListener("contextmenu", e => e.preventDefault());
+});
+// Safety: stop driving if the page is hidden (app switch, screen lock).
+document.addEventListener("visibilitychange", () => { if (document.hidden) { stopDrive(); } });
+
+$("connect").addEventListener("click", connect);
+$("clearTrail").addEventListener("click", () => { trail = []; drawMap(); });
+
+if (!navigator.bluetooth) {
+  $("nobt").style.display = "block";
+  $("connect").disabled = true;
+}
+</script>
+</body>
+</html>

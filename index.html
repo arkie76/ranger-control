@@ -99,6 +99,7 @@
       <button data-drive="d" aria-label="Turn right">▶</button>
       <span></span><button data-drive="s" aria-label="Back">▼</button><span></span>
     </div>
+    <p class="hint" id="tip0">Tip: in the device list, the Ranger is usually named <b>Makeblock…</b>. Close LightBlue/Dabble first, since only one app can connect at a time.</p>
     <p class="hint">Hold an arrow to drive. Let go and it stops.</p>
   </section>
 
@@ -143,9 +144,9 @@ function log(msg) {
 async function connect() {
   if (device && device.gatt.connected) { device.gatt.disconnect(); return; }
   try {
-    let opts = { filters: [{ namePrefix: "Makeblock" }, { services: [SERVICES[0]] }, { services: [SERVICES[1]] }],
-                 optionalServices: SERVICES };
-    if (location.hash === "#all") opts = { acceptAllDevices: true, optionalServices: SERVICES };
+    // Show every nearby device: Makeblock modules use several different names
+    // and don't always advertise their service, so a filter can hide them.
+    const opts = { acceptAllDevices: true, optionalServices: SERVICES };
     device = await navigator.bluetooth.requestDevice(opts);
     device.addEventListener("gattserverdisconnected", onDisconnect);
     $("devName").textContent = device.name || "Ranger";
